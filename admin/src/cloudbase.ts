@@ -5,6 +5,7 @@ import { exhibitImages } from './types/exhibit'
 import { runBatch, type BatchResult } from './utils/batch'
 import type { Media, MediaType } from './types/media'
 import { inferMediaType } from './types/media'
+import { validTheme } from './constants/themes'
 
 // 全部 CloudBase 细节收敛在此文件，页面只依赖这里导出的函数，
 // 便于将来切换登录方式 / SDK 版本时集中修改。
@@ -49,7 +50,8 @@ export async function currentUserName(): Promise<string> {
 
 export async function fetchExhibits(): Promise<Exhibit[]> {
   const { result } = await app.callFunction({ name: 'getExhibits', data: {} })
-  return (result?.list ?? []) as Exhibit[]
+  if (!Array.isArray(result?.list)) throw new Error('展品接口响应异常，请重新部署 getExhibits 云函数')
+  return result.list as Exhibit[]
 }
 
 // ---- 展品小程序码（云函数 getExhibitQRCode → wxacode.getUnlimited）----
@@ -83,6 +85,8 @@ export async function fetchExhibitQRCode(
 const COLLECTION = 'exhibits'
 const WRITABLE_FIELDS: (keyof Exhibit)[] = [
   'exhibitId', 'name', 'summary', 'category', 'images', 'image', 'text', 'audioUrl', 'videoUrl',
+  'themeId', 'scientificName', 'protectionLevel', 'location', 'sortOrder', 'facts',
+  'bodyLength', 'diet', 'lifespan', 'habitat',
 ]
 
 // 只保留白名单字段，避免把 _id 等写回或写入意外字段
@@ -90,6 +94,21 @@ function pickFields(input: Partial<Exhibit>): Record<string, unknown> {
   const doc: Record<string, unknown> = {}
   for (const key of WRITABLE_FIELDS) {
     if (input[key] !== undefined) doc[key] = input[key]
+  }
+  if (doc.themeId !== undefined && !validTheme(doc.themeId)) throw new Error('请选择有效的主题展区')
+  for (const key of ['exhibitId', 'name', 'summary', 'scientificName', 'protectionLevel', 'location', 'bodyLength', 'diet', 'lifespan', 'habitat']) {
+    if (typeof doc[key] === 'string') doc[key] = (doc[key] as string).trim()
+  }
+  if (typeof doc.summary === 'string' && Array.from(doc.summary).length > 30) throw new Error('文字简介最多 30 字')
+  if (doc.name !== undefined && !doc.name) throw new Error('名称必填')
+  if (doc.exhibitId !== undefined && !doc.exhibitId) throw new Error('展品编号必填')
+  if (doc.sortOrder !== undefined && (!Number.isInteger(doc.sortOrder) || Number(doc.sortOrder) < 0)) {
+    throw new Error('排序值必须为非负整数')
+  }
+  if (input.facts !== undefined) {
+    if (!Array.isArray(input.facts) || input.facts.length > 12) throw new Error('生态档案最多 12 项')
+    doc.facts = input.facts.map(f => ({ label: f.label.trim(), value: f.value.trim() }))
+    if ((doc.facts as Exhibit['facts'])?.some(f => !f.label || !f.value)) throw new Error('请完整填写生态档案的名称和值')
   }
   // 图集归一化：以 images 为准，image 同步为封面（首张），兼容旧端 / 旧数据。
   if (doc.images !== undefined || doc.image !== undefined) {
@@ -107,6 +126,7 @@ export async function createExhibit(data: Exhibit): Promise<void> {
   const doc = pickFields(data)
   if (!doc.exhibitId) throw new Error('展品编号必填')
   if (!doc.name) throw new Error('名称必填')
+  if (!validTheme(doc.themeId)) throw new Error('请选择所属主题展区')
 
   const dup = await db.collection(COLLECTION).where({ exhibitId: doc.exhibitId }).count()
   if (((dup as { total?: number }).total ?? 0) > 0) {
@@ -115,9 +135,14 @@ export async function createExhibit(data: Exhibit): Promise<void> {
   await db.collection(COLLECTION).add(doc)
 }
 
-export async function updateExhibit(data: Exhibit): Promise<void> {
+export async function updateExhibit(data: Partial<Exhibit>): Promise<void> {
   if (!data._id) throw new Error('缺少记录 _id，无法更新')
   await db.collection(COLLECTION).doc(data._id).update(pickFields(data))
+}
+
+export async function assignThemeBatch(items: Exhibit[], themeId: string): Promise<BatchResult<Exhibit>> {
+  if (!validTheme(themeId)) throw new Error('请选择有效的主题展区')
+  return runBatch(items, e => updateExhibit({ _id: e._id, themeId }), 5)
 }
 
 export async function deleteExhibit(locator: { _id?: string; exhibitId?: string }): Promise<void> {

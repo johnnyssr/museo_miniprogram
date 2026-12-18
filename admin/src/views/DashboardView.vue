@@ -25,7 +25,9 @@
           <el-table-column prop="exhibitId" label="编号" width="140" />
           <el-table-column prop="name" label="名称" min-width="120" />
           <el-table-column prop="summary" label="简述" min-width="160" show-overflow-tooltip />
-          <el-table-column prop="category" label="分类" width="90" />
+          <el-table-column label="主题展区" min-width="180">
+            <template #default="{ row }">{{ themeName(row.themeId) }}</template>
+          </el-table-column>
           <el-table-column label="图片" width="70" align="center">
             <template #default="{ row }">{{ imageCount(row) }}</template>
           </el-table-column>
@@ -49,6 +51,7 @@ import { fetchExhibits } from '../cloudbase'
 import type { Exhibit } from '../types/exhibit'
 import { exhibitImages } from '../types/exhibit'
 import { friendlyError } from '../utils/errors'
+import { themeName } from '../constants/themes'
 
 const router = useRouter()
 const loading = ref(false)
@@ -56,7 +59,7 @@ const items = ref<Exhibit[]>([])
 
 function openEdit(row: Exhibit) {
   if (!row.exhibitId) return
-  router.push(`/exhibits/${row.exhibitId}/edit`)
+  router.push(`/exhibits/${encodeURIComponent(row.exhibitId)}/edit`)
 }
 
 const imageCount = (e: Exhibit) => exhibitImages(e).length
@@ -78,6 +81,7 @@ const stats = computed(() => {
   const withImage = list.filter(e => exhibitImages(e).length > 0).length
   return [
     { label: '展品总数', value: list.length },
+    { label: '待归类', value: list.filter(e => !e.themeId).length },
     { label: '含图片', value: withImage },
     { label: '含音频', value: withMedia('audioUrl') },
     { label: '含视频', value: withMedia('videoUrl') },

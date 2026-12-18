@@ -10,6 +10,7 @@
     <div class="step-body">
       <el-alert type="info" :closable="false"
         title="媒体文件说明：图片/音频/视频列只能填写已有的 https:// 或 cloud:// 链接，导入不会上传本地文件。图片列可填多张，用「|」分隔（第一张为封面）。" />
+      <div class="theme-help"><strong>themeId 必填，可填写以下 ID 或完整中文名称：</strong><div v-for="t in THEMES" :key="t.id">{{ t.id }} — {{ t.name }}</div></div>
 
       <div v-if="step <= 1" class="actions">
         <el-button type="primary" @click="downloadTemplate">下载 CSV 模板</el-button>
@@ -23,6 +24,7 @@
           <el-table-column prop="rowIndex" label="行" width="60" />
           <el-table-column prop="data.exhibitId" label="编号" width="140" />
           <el-table-column prop="data.name" label="名称" />
+          <el-table-column label="主题展区" min-width="170"><template #default="{ row }">{{ themeName(row.data.themeId) }}</template></el-table-column>
           <el-table-column prop="data.summary" label="简述" min-width="140" show-overflow-tooltip />
           <el-table-column label="校验" width="240">
             <template #default="{ row }">
@@ -49,6 +51,7 @@ import { saveAs } from 'file-saver'
 import { buildTemplateCsv, parseAndValidate, type ParsedRow } from '../utils/csv'
 import { fetchExhibits, createExhibitsBatch } from '../cloudbase'
 import { friendlyError } from '../utils/errors'
+import { THEMES, themeName } from '../constants/themes'
 
 const step = ref(1)
 const rows = ref<ParsedRow[]>([])
@@ -72,6 +75,7 @@ async function onFile(file: { raw: File }) {
 }
 
 async function doImport() {
+  if (importing.value) return
   importing.value = true
   try {
     const res = await createExhibitsBatch(validRows.value.map(r => r.data))

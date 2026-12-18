@@ -1,143 +1,64 @@
-// list.ts —— 展品列表页
-import { getAllExhibits } from '../../services/exhibit'
+import { getAllExhibits, getThemes, Theme } from '../../services/exhibit'
 import { Exhibit } from '../../models/exhibit'
-import { getVisited, takeNewMilestone } from '../../utils/visitHistory'
-import { drawAndSaveCheckinCard } from '../../utils/shareCard'
+import { getVisited } from '../../utils/visitHistory'
+import { getFavorites } from '../../utils/favorites'
 import { scanToExhibit } from '../../utils/scan'
+import { navigate } from '../../utils/navigation'
 
-const CAT_ORDER = ['全部', '鱼类', '珊瑚', '哺乳类', '贝类', '藻类', '其他']
-const BRAND = '北部湾海洋生态守护站'
-
-type ExhibitRow = Exhibit & { visited: boolean }
+type ExhibitRow = Exhibit & { visited: boolean; favorite: boolean }
 
 Component({
   data: {
-    allList: [] as Exhibit[],
-    filteredList: [] as ExhibitRow[],
-    categories: [] as string[],
-    activeCategory: '全部',
-    searchKeyword: '',
-    visitedCount: 0,
-    totalCount: 0,
-    percent: 0,
+    themeId: '', theme: null as Theme | null, themes: [] as Theme[],
+    allList: [] as Exhibit[], filteredList: [] as ExhibitRow[],
+    searchKeyword: '', activeTheme: '', favoritesOnly: false,
+    loading: true, failed: false, notFound: false,
+    visitedCount: 0, audioCount: 0, themeNumber: '', hallLocation: '',
   },
-
   methods: {
-    async onLoad() {
-      wx.showLoading({ title: '加载中' })
+    onLoad(query: Record<string, string>) {
+      this.setData({ themeId: query.theme || '', favoritesOnly: query.favorites === '1' })
+      return this.load()
+    },
+    onShow() { this.refresh() },
+    onPullDownRefresh() { return this.load() },
+    async load() {
+      this.setData({ loading: true, failed: false, notFound: false })
       try {
-        const list = await getAllExhibits()
-        const usedCats = new Set(list.map((e) => e.category || '其他'))
-        const categories = CAT_ORDER.filter((c) => c === '全部' || usedCats.has(c))
-        this.setData({ allList: list, categories, totalCount: list.length })
-        this._refresh()
-      } catch (e) {
-        wx.showToast({ title: '加载失败，请重试', icon: 'none' })
-      } finally {
-        wx.hideLoading()
-      }
+        const catalog = await getThemes()
+        const theme = catalog.themes.find(t => t.id === this.data.themeId) || null
+        if (this.data.themeId && !theme) { this.setData({ notFound: true }); return }
+        const list = await getAllExhibits(this.data.themeId)
+        this.setData({ theme, themes: catalog.themes, allList: list, audioCount: list.filter(e => !!e.audioUrl).length,
+          themeNumber: String(catalog.themes.findIndex(t => t.id === this.data.themeId) + 1).padStart(2, '0'),
+          hallLocation: list.find(e => !!e.location)?.location || theme?.name || '',
+        })
+        wx.setNavigationBarTitle({ title: theme ? theme.name : this.data.favoritesOnly ? '我的收藏' : '全部展品' })
+        this.refresh()
+      } catch { this.setData({ failed: true }) }
+      finally { this.setData({ loading: false }); wx.stopPullDownRefresh() }
     },
-
-    onShow() {
-      // 从展品页返回时刷新打卡标记（不重新拉数据）
-      if (this.data.allList.length) this._refresh()
-    },
-
-    onSearchInput(e: WechatMiniprogram.Input) {
-      this.setData({ searchKeyword: e.detail.value })
-      this._refresh()
-    },
-
-    onCategoryTap(e: WechatMiniprogram.TouchEvent) {
-      const cat = e.currentTarget.dataset.cat as string
-      this.setData({ activeCategory: cat })
-      this._refresh()
-    },
-
-    onCardTap(e: WechatMiniprogram.CustomEvent<{ id?: string }>) {
-      const id = e.detail.id
-      if (id) wx.navigateTo({ url: `/pages/exhibit/exhibit?id=${id}` })
-    },
-
-    // 继续扫码：扫下一件展品
-    onScan() {
-      scanToExhibit()
-    },
-
-    _refresh() {
-      const { allList, searchKeyword, activeCategory } = this.data
+    refresh() {
       const visited = getVisited()
-      let result = allList
-
-      if (activeCategory && activeCategory !== '全部') {
-        result = result.filter((e) => (e.category || '其他') === activeCategory)
-      }
-      if (searchKeyword) {
-        const kw = searchKeyword.toLowerCase()
-        result = result.filter(
-          (e) =>
-            e.name.toLowerCase().includes(kw) ||
-            (e.summary || '').toLowerCase().includes(kw),
-        )
-      }
-
-      const filteredList: ExhibitRow[] = result.map((e) => ({
-        ...e,
-        visited: visited.includes(e.id),
-      }))
-      const total = allList.length
-      const visitedCount = visited.filter((id) => allList.some((e) => e.id === id)).length
-      const percent = total > 0 ? Math.round((visitedCount * 100) / total) : 0
-      this.setData({ filteredList, visitedCount, percent })
-
-      // 达成新里程碑时庆祝（每个里程碑仅一次）
-      const milestone = takeNewMilestone(visitedCount, total)
-      if (milestone) this._celebrate(milestone)
+      const favorites = getFavorites()
+      const keyword = this.data.searchKeyword.trim().toLowerCase()
+      const filteredList = this.data.allList.filter(e =>
+        (!this.data.favoritesOnly || favorites.includes(e.id)) &&
+        (!this.data.activeTheme || (this.data.activeTheme === '__unassigned__' ? !e.themeId : e.themeId === this.data.activeTheme)) &&
+        (!keyword || [e.name, e.id, e.summary, e.scientificName].some(value => (value || '').toLowerCase().includes(keyword)))
+      ).map(e => ({ ...e, visited: visited.includes(e.id), favorite: favorites.includes(e.id) }))
+      this.setData({ filteredList, visitedCount: this.data.allList.filter(e => visited.includes(e.id)).length })
     },
-
-    _celebrate(pct: number) {
-      if (pct >= 100) {
-        wx.showModal({
-          title: '🎉 全部打卡完成！',
-          content: '你已集齐全部展品，成为海洋生态守护者！要生成打卡卡片留作纪念吗？',
-          confirmText: '生成卡片',
-          cancelText: '稍后',
-          success: (r) => {
-            if (r.confirm) this.onMakeCard()
-          },
-        })
-      } else {
-        wx.showToast({ title: `已打卡 ${pct}%，继续加油！`, icon: 'none' })
-      }
-    },
-
-    onMakeCard() {
-      const { visitedCount, totalCount } = this.data
-      this.createSelectorQuery()
-        .select('#checkinCanvas')
-        .fields({ node: true, size: true })
-        .exec((res) => {
-          const node = res && res[0] && res[0].node
-          if (!node) {
-            wx.showToast({ title: '当前环境不支持生成', icon: 'none' })
-            return
-          }
-          drawAndSaveCheckinCard(node, {
-            brand: BRAND,
-            visited: visitedCount,
-            total: totalCount,
-          }).catch(() => {
-            /* 失败提示已在工具内处理 */
-          })
-        })
-    },
-
+    onSearchInput(e: WechatMiniprogram.Input) { this.setData({ searchKeyword: e.detail.value }); this.refresh() },
+    clearSearch() { this.setData({ searchKeyword: '', activeTheme: '' }); this.refresh() },
+    onThemeTap(e: WechatMiniprogram.TouchEvent) { this.setData({ activeTheme: e.currentTarget.dataset.id }); this.refresh() },
+    onCardTap(e: WechatMiniprogram.CustomEvent<{ id: string }>) { navigate('/pages/exhibit/exhibit?id=' + encodeURIComponent(e.detail.id)) },
+    onScan() { scanToExhibit() },
+    goThemes() { navigate('/pages/themes/themes') },
+    goHome() { wx.reLaunch({ url: '/pages/index/index' }) },
     onShareAppMessage() {
-      return { title: `${BRAND}讲解`, path: '/pages/list/list' }
+      return { title: this.data.theme?.name || '海洋科普展馆 · 全部展品', path: '/pages/list/list' + (this.data.themeId ? '?theme=' + encodeURIComponent(this.data.themeId) : '') }
     },
-
-    onShareTimeline() {
-      return { title: `${BRAND}讲解` }
-    },
+    onShareTimeline() { return { title: this.data.theme?.name || '海洋科普展馆', query: this.data.themeId ? 'theme=' + encodeURIComponent(this.data.themeId) : '' } },
   },
 })

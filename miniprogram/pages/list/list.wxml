@@ -1,75 +1,33 @@
-<!--list.wxml-->
-<scroll-view scroll-y class="page">
-
-  <!-- 顶部：标题 + 打卡进度卡片 -->
-  <view class="page-header">
-    <text class="page-title">全部展品</text>
-    <view wx:if="{{totalCount > 0}}" class="progress-card">
-      <view class="progress-top">
-        <text class="progress-label">🐚 打卡进度</text>
-        <text class="progress-count">{{visitedCount}} / {{totalCount}}</text>
-      </view>
-      <view class="progress-bar-bg">
-        <view class="progress-bar-fill" style="width: {{percent}}%"></view>
-        <view class="tick" style="left: 25%"></view>
-        <view class="tick" style="left: 50%"></view>
-        <view class="tick" style="left: 75%"></view>
-      </view>
-      <view class="progress-bottom">
-        <text class="progress-pct">{{percent}}%</text>
-        <text class="progress-share" bindtap="onMakeCard">生成打卡卡片</text>
+<view class="page-content catalog-page">
+  <view wx:if="{{loading}}" class="status">正在加载展品…</view>
+  <empty-state wx:elif="{{failed}}" text="展品加载失败，请检查网络" ctaText="重新加载" bindcta="load" />
+  <empty-state wx:elif="{{notFound}}" text="未找到这个主题展区" ctaText="选择其他主题" bindcta="goThemes" />
+  <block wx:else>
+    <view wx:if="{{theme}}" class="surface theme-hero">
+      <view class="hero-copy">
+        <view class="hero-meta"><view class="theme-eyebrow"><image class="small-icon" src="/assets/icons/waves.svg" /><text>专题展区 {{themeNumber}} · {{theme.englishName}}</text></view><text wx:if="{{theme.id === 'dugong'}}" class="protection">一级保护</text></view>
+        <view class="hero-title">{{theme.name}} · {{theme.subtitle}}</view>
+        <text class="hero-description">{{theme.description}}</text>
       </view>
     </view>
-  </view>
+    <view wx:else class="list-intro"><view class="hero-title">{{favoritesOnly ? '我的收藏' : '全部展品'}}</view></view>
 
-  <!-- 搜索框 -->
-  <view class="search-wrap">
-    <input
-      class="search-input"
-      placeholder="搜索展品名称或简述"
-      placeholder-class="search-placeholder"
-      bindinput="onSearchInput"
-      value="{{searchKeyword}}"
-    />
-  </view>
+    <button class="primary-button theme-scan" hover-class="pressed" bindtap="onScan"><image class="button-icon" src="/assets/icons/scan.svg" /><view class="button-divider"></view><text class="button-label">扫一扫 · {{theme ? '识别本区展品' : '聆听展品故事'}}</text></button>
 
-  <!-- 分类筛选 -->
-  <scroll-view wx:if="{{categories.length > 1}}" scroll-x class="cat-scroll">
-    <view class="cat-row">
-      <view
-        wx:for="{{categories}}"
-        wx:key="*this"
-        class="cat-chip {{activeCategory === item ? 'cat-chip--active' : ''}}"
-        data-cat="{{item}}"
-        bindtap="onCategoryTap"
-      >{{item}}</view>
+    <block wx:if="{{!theme}}">
+      <view class="search-box"><text class="search-symbol">⌕</text><input value="{{searchKeyword}}" placeholder="搜索名称、编号或学名" bindinput="onSearchInput" confirm-type="search" aria-label="搜索展品" /><button wx:if="{{searchKeyword}}" class="clear-search" bindtap="clearSearch" aria-label="清除搜索">×</button></view>
+      <scroll-view scroll-x class="filter-scroll" enhanced show-scrollbar="{{false}}"><view class="filter-row"><button class="chip {{!activeTheme ? 'active' : ''}}" data-id="" bindtap="onThemeTap">全部</button><button wx:for="{{themes}}" wx:key="id" class="chip {{activeTheme === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="onThemeTap">{{item.name}}</button><button class="chip {{activeTheme === '__unassigned__' ? 'active' : ''}}" data-id="__unassigned__" bindtap="onThemeTap">其他展品</button></view></scroll-view>
+    </block>
+
+    <view class="directory">
+      <view class="section-heading"><text class="title">{{theme ? '本区展品目录' : favoritesOnly ? '已收藏展品' : '展品目录'}}</text><text class="muted">共 {{filteredList.length}} 件展品</text></view>
+      <view wx:if="{{filteredList.length}}" class="exhibit-grid"><exhibit-card wx:for="{{filteredList}}" wx:key="id" exhibit="{{item}}" bindselect="onCardTap" /></view>
+      <empty-state wx:elif="{{searchKeyword || activeTheme}}" text="没有找到匹配的展品" ctaText="清除筛选" bindcta="clearSearch" />
+      <empty-state wx:elif="{{favoritesOnly}}" text="还没有收藏的展品" ctaText="探索主题展区" bindcta="goThemes" />
+      <empty-state wx:else text="展品正在整理中，敬请期待" ctaText="探索其他主题" bindcta="goThemes" />
     </view>
-  </scroll-view>
 
-  <!-- 展品列表 -->
-  <empty-state
-    wx:if="{{filteredList.length === 0}}"
-    icon="🐚"
-    text="{{searchKeyword ? '没有匹配“' + searchKeyword + '”的展品' : '暂无展品'}}"
-  />
-
-  <exhibit-card
-    wx:for="{{filteredList}}"
-    wx:key="id"
-    exhibit="{{item}}"
-    bindtap="onCardTap"
-  />
-
-  <view class="list-bottom" />
-
-  <!-- 离屏画布：用于生成打卡卡片 -->
-  <canvas type="2d" id="checkinCanvas" class="hidden-canvas"></canvas>
-
-</scroll-view>
-
-<!-- 继续扫码悬浮按钮 -->
-<view class="scan-fab" hover-class="scan-fab--hover" bindtap="onScan">
-  <text class="scan-fab-icon">⌞⌝</text>
-  <text>继续扫码</text>
+    <view wx:if="{{theme}}" class="hall-status"><view class="hall-info"><image class="small-icon" src="/assets/icons/location.svg" /><text>{{hallLocation}}</text></view><view class="hall-audio"><image class="small-icon" src="/assets/icons/headphones.svg" /><text>{{audioCount ? '语音导览已就绪' : '图文导览已就绪'}}</text></view></view>
+    <view wx:else class="bottom-nav"><button class="text-button" bindtap="goHome">返回首页</button><button class="text-button" bindtap="goThemes">七大主题展区 →</button></view>
+  </block>
 </view>
-

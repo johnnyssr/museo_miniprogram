@@ -3,7 +3,7 @@
     "audio-player": "/components/audio-player/audio-player",
     "empty-state": "/components/empty-state/empty-state"
   },
-  "navigationBarTitleText": "展品导览",
-  "navigationBarBackgroundColor": "#0e88ab",
+  "navigationBarTitleText": "展品详情",
+  "navigationBarBackgroundColor": "#007bb9",
   "navigationBarTextStyle": "white"
 }

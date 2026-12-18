@@ -8,15 +8,24 @@ function fmtTime(seconds: number): string {
 Component({
   properties: {
     src: { type: String, value: '' },
+    title: { type: String, value: '' },
   },
   data: {
-    expanded: false,
     playing: false,
     loading: false,
     duration: 0,
     progress: 0,
     durationFmt: '00:00',
     currentFmt: '00:00',
+    speed: 1,
+    speedLabel: '1.0x',
+    seeking: false,
+  },
+  observers: {
+    src() {
+      this.releaseAudio()
+      this.setData({ playing: false, loading: false, duration: 0, progress: 0, durationFmt: '00:00', currentFmt: '00:00', seeking: false })
+    },
   },
   lifetimes: {
     detached() {
@@ -29,10 +38,6 @@ Component({
     },
   },
   methods: {
-    toggle() {
-      this.setData({ expanded: !this.data.expanded })
-    },
-
     releaseAudio() {
       const ctx = contexts.get(this)
       contexts.delete(this)
@@ -53,10 +58,13 @@ Component({
         this.setData({ playing: true, loading: false })
       })
       ctx.onPause(() => {
-        if (contexts.get(this) === ctx && !this.data.loading) this.setData({ playing: false })
+        if (contexts.get(this) === ctx) this.setData({ playing: false, loading: false })
       })
       ctx.onCanplay(() => this.syncTime(ctx))
       ctx.onTimeUpdate(() => this.syncTime(ctx))
+      ctx.onWaiting(() => {
+        if (contexts.get(this) === ctx && this.data.playing) this.setData({ loading: true })
+      })
       ctx.onEnded(() => {
         if (contexts.get(this) === ctx) {
           this.setData({ playing: false, loading: false, progress: 0, currentFmt: '00:00' })
@@ -65,15 +73,17 @@ Component({
       ctx.onError(() => {
         if (contexts.get(this) !== ctx) return
         this.releaseAudio()
-        this.setData({ playing: false, loading: false, duration: 0, progress: 0, currentFmt: '00:00' })
+        this.setData({ playing: false, loading: false, duration: 0, durationFmt: '00:00', progress: 0, currentFmt: '00:00', seeking: false })
         wx.showToast({ title: '语音加载失败，点按重试', icon: 'none' })
       })
       ctx.src = this.data.src
+      try { ctx.playbackRate = this.data.speed }
+      catch { this.setData({ speed: 1, speedLabel: '1.0x' }) }
       return ctx
     },
 
     syncTime(ctx: WechatMiniprogram.InnerAudioContext) {
-      if (contexts.get(this) !== ctx) return
+      if (contexts.get(this) !== ctx || this.data.seeking) return
       const duration = Number.isFinite(ctx.duration) && ctx.duration > 0 ? ctx.duration : this.data.duration
       const time = ctx.currentTime || 0
       this.setData({
@@ -81,6 +91,7 @@ Component({
         durationFmt: fmtTime(duration),
         currentFmt: fmtTime(time),
         progress: duration ? Math.round(time / duration * 100) : 0,
+        loading: this.data.playing ? false : this.data.loading,
       })
     },
 
@@ -91,14 +102,21 @@ Component({
     },
 
     togglePlay() {
+      if (!this.data.src) return
       if (this.data.playing || this.data.loading) {
         this.pause()
         return
       }
       this.triggerEvent('playrequest')
-      const ctx = this.ensureAudio()
-      this.setData({ loading: true })
-      ctx.play()
+      try {
+        const ctx = this.ensureAudio()
+        this.setData({ loading: true })
+        ctx.play()
+      } catch {
+        this.releaseAudio()
+        this.setData({ loading: false, playing: false })
+        wx.showToast({ title: '暂时无法播放，点按重试', icon: 'none' })
+      }
     },
 
     seek(time: number) {
@@ -111,7 +129,20 @@ Component({
     },
 
     onSeek(e: WechatMiniprogram.SliderChange) {
+      this.setData({ seeking: false })
       this.seek(e.detail.value / 100 * this.data.duration)
+    },
+
+    onSeeking() { this.setData({ seeking: true }) },
+
+    changeSpeed() {
+      const speeds = [1, 1.25, 1.5]
+      const speed = speeds[(speeds.indexOf(this.data.speed) + 1) % speeds.length]
+      try {
+        const ctx = contexts.get(this)
+        if (ctx) ctx.playbackRate = speed
+        this.setData({ speed, speedLabel: (speed === 1 ? speed.toFixed(1) : String(speed)) + 'x' })
+      } catch { wx.showToast({ title: '当前设备暂不支持倍速', icon: 'none' }) }
     },
 
     step(e: WechatMiniprogram.TouchEvent) {

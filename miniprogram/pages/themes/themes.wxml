@@ -1,0 +1,18 @@
+<view class="themes-page">
+  <view class="intro">
+    <text class="eyebrow">广西儒艮保护区 · 海洋生物多样性科普展馆</text>
+    <view class="heading">选择主题展区开始探索</view>
+  </view>
+  <view wx:if="{{loading && !themes.length}}" class="theme-status">正在加载主题展区…</view>
+  <view wx:elif="{{failed}}" class="theme-status"><text>{{errorMessage}}</text><button class="retry" bindtap="load">重新加载</button><button class="error-detail-button" bindtap="copyError">复制错误信息</button></view>
+  <view wx:else class="theme-list">
+    <button wx:for="{{themes}}" wx:key="id" class="theme-item" hover-class="theme-pressed" data-id="{{item.id}}" bindtap="openTheme" aria-label="进入{{item.name}}">
+      <image class="theme-icon" src="{{item.image}}" mode="aspectFit" />
+      <view class="theme-info">
+        <view class="theme-top"><text class="theme-name">{{item.name}}</text><view class="chevron"></view></view>
+        <view class="theme-rule"></view>
+        <text class="theme-english">{{item.englishName}}</text>
+      </view>
+    </button>
+  </view>
+</view>

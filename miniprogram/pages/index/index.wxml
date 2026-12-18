@@ -1,9 +1,16 @@
-<!--index.wxml-->
-<view class="container">
-  <view class="hero">
-    <view class="title">北部湾海洋生态守护站讲解</view>
-    <view class="subtitle">扫描展品二维码，聆听它的故事</view>
+<view class="home">
+  <image class="home-art" src="{{homeImage}}" mode="aspectFill" aria-hidden="true" />
+  <view class="welcome">
+    <view class="welcome-title">广西儒艮保护区</view>
+    <view class="welcome-title">海洋生物多样性科普展馆</view>
+    <view class="welcome-line"><view class="rule left"></view><text>欢迎您！</text><view class="rule right"></view></view>
   </view>
-  <button class="scan-btn" bindtap="onScan">扫一扫</button>
-  <view class="browse-link" bindtap="onBrowseAll">浏览全部展品</view>
+  <view class="home-actions">
+    <button class="primary-button scan-button" hover-class="pressed" bindtap="onScan">
+      <image class="button-icon" src="/assets/icons/scan.svg" /><view class="button-divider"></view><text class="button-label">扫一扫</text>
+    </button>
+    <button class="secondary-button browse-button" hover-class="pressed" bindtap="onBrowseAll">
+      <text class="button-label">更多详情由此进入</text><image class="button-icon" src="/assets/icons/arrow.svg" />
+    </button>
+  </view>
 </view>

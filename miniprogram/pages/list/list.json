@@ -3,5 +3,6 @@
     "exhibit-card": "/components/exhibit-card/exhibit-card",
     "empty-state": "/components/empty-state/empty-state"
   },
-  "navigationBarTitleText": "全部展品"
+  "navigationBarTitleText": "全部展品",
+  "enablePullDownRefresh": true
 }

@@ -7,7 +7,7 @@ export const MILESTONES = [25, 50, 75, 100]
 export function markVisited(id: string): void {
   const list = getVisited()
   if (!list.includes(id)) {
-    wx.setStorageSync(KEY, [...list, id])
+    try { wx.setStorageSync(KEY, [...list, id]) } catch { /* 存储不可用时不阻塞展品阅读 */ }
   }
 }
 
@@ -17,7 +17,8 @@ export function isVisited(id: string): boolean {
 
 export function getVisited(): string[] {
   try {
-    return (wx.getStorageSync(KEY) as string[]) || []
+    const value = wx.getStorageSync(KEY)
+    return Array.isArray(value) ? value.filter(id => typeof id === 'string') : []
   } catch {
     return []
   }

@@ -1,74 +1,12 @@
-/**components/exhibit-card/exhibit-card.wxss**/
-.exhibit-card {
-  display: flex;
-  align-items: center;
-  margin: var(--space-md) var(--space-lg) 0;
-  padding: 24rpx;
-  background: var(--ocean-surface);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
-  transition: transform 0.15s, box-shadow 0.15s;
-}
-.exhibit-card--hover {
-  transform: scale(0.985);
-  box-shadow: 0 2rpx 10rpx var(--ocean-shadow);
-}
-.card-img-wrap {
-  position: relative;
-  flex-shrink: 0;
-}
-.thumb {
-  width: 140rpx;
-  height: 140rpx;
-  border-radius: var(--radius-sm);
-  background: var(--ocean-placeholder);
-}
-.visited-mark {
-  position: absolute;
-  top: -8rpx;
-  right: -8rpx;
-  width: 36rpx;
-  height: 36rpx;
-  background: var(--ocean-success);
-  color: #fff;
-  border-radius: 50%;
-  font-size: 20rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 2rpx 6rpx var(--ocean-shadow);
-}
-.card-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  margin-left: 24rpx;
-  gap: 6rpx;
-  min-width: 0;
-}
-.card-name {
-  font-size: 34rpx;
-  font-weight: bold;
-  color: var(--ocean-text-strong);
-}
-.card-summary {
-  font-size: var(--fs-small);
-  color: var(--ocean-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.card-cat {
-  align-self: flex-start;
-  margin-top: 2rpx;
-  padding: 2rpx 16rpx;
-  font-size: var(--fs-caption);
-  color: var(--ocean-primary);
-  background: var(--ocean-primary-bg);
-  border-radius: var(--radius-pill);
-}
-.card-arrow {
-  font-size: 44rpx;
-  color: var(--ocean-text-hint);
-  padding-left: var(--space-xs);
-}
+:host { display: block; height: 100%; }
+.exhibit-card { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; border: 1px solid rgba(191,199,210,.4); border-radius: 16px; background: #fff; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.card-image { position: relative; padding-top: 75%; background: #c1e0ff; }
+.card-image image { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.card-copy { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; flex: 1; padding: 16px; }
+.name { color: #0a5885; font-size: 16px; font-weight: 600; line-height: 20px; }
+.meta { color: #3f4850; font-size: 12px; line-height: 16px; word-break: break-word; }
+.text-card { min-height: 136px; padding: 16px; gap: 8px; justify-content: space-between; }
+.text-card .card-copy { padding: 0; flex: 0; }
+.card-symbol { display: flex; justify-content: center; align-items: center; width: 40px; height: 40px; border-radius: 16px; background: rgba(193,224,255,.6); }
+.card-symbol image { width: 24px; height: 24px; }
+.card-pressed { opacity: .8; }
