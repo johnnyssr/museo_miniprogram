@@ -1,12 +1,43 @@
-/**app.wxss**/
 @import "theme.wxss";
 
-.container {
-  height: 100%;
+/* 间距、字号与四份 Stitch HTML 的 px 设计值对应。 */
+page {
+  font-family: "Noto Sans SC", "PingFang SC", -apple-system, sans-serif;
+  font-size: 15px;
+  line-height: 22px;
+  background: #f7f9ff;
+  color: #3f4850;
+}
+
+/* 覆盖小程序 v2 自带的 184px 固定按钮宽度。 */
+button { box-sizing: border-box; padding: 0; font: inherit; white-space: nowrap; }
+button:not([size=mini]) { width: auto; margin: 0; }
+button::after { border: 0; }
+
+.page-content { padding: 24px 16px; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+button.primary-button, button.secondary-button {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  padding: 200rpx 0;
-  box-sizing: border-box;
-} 
+  justify-content: center;
+  flex-wrap: nowrap;
+  width: 100%;
+  min-width: 0;
+  padding: 16px 24px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.primary-button { color: #fff; background: linear-gradient(180deg, #007bb9, #0a5885); border: 2px solid #fff; box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1); }
+.secondary-button { color: #0a5885; background: #fff; border: 1px solid #29a8df; }
+.button-label { display: block; flex: 0 0 auto; white-space: nowrap; }
+.button-icon { display: block; width: 24px; height: 24px; flex: 0 0 24px; }
+.button-divider { width: 1px; height: 20px; background: rgba(255,255,255,.6); flex: 0 0 1px; }
+.pressed { opacity: .85; transform: scale(.98); }
+.surface { background: #fff; border: 1px solid rgba(191,199,210,.4); border-radius: 16px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.section-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.section-heading .title { color: #0a5885; font-size: 20px; font-weight: 700; line-height: 28px; }
+.muted { color: #3f4850; font-size: 12px; line-height: 16px; }
+button.text-button { width: auto; color: #007bb9; background: transparent; padding: 6px 0; font-size: 13px; line-height: 20px; white-space: nowrap; }
+.status { padding: 50px 16px; text-align: center; color: #707881; }

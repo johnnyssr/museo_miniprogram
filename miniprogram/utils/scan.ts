@@ -1,37 +1,46 @@
-// utils/scan.ts —— 扫码解析 + 跳转展品详情（首页与列表页共用）
 import { getExhibitById } from '../services/exhibit'
+import { navigate } from './navigation'
+import { parseExhibitId } from './scan-parser'
+export { parseExhibitId } from './scan-parser'
 
-// 从扫码文本中解析展品编号。
-// 后台「普通二维码」编码的是一句提示语 + 「展品编号：xxx」，通用扫码器显示提示语，
-// 小程序内扫码则从中提取编号。兼容旧二维码（内容即纯编号）。
-export function parseExhibitId(raw: string): string {
-  const s = (raw || '').trim()
-  const m = s.match(/展品编号[:：]\s*([A-Za-z0-9_-]+)/)
-  return m ? m[1] : s
-}
+let scanning = false
 
-// 调起扫码并跳转到对应展品详情；无效 / 未找到时 toast，用户取消静默。
-export function scanToExhibit(): void {
-  wx.scanCode({
-    success: async (res) => {
-      const id = parseExhibitId(res.result || '')
-      if (!id) {
-        wx.showToast({ title: '无效的二维码', icon: 'none' })
-        return
-      }
-      const exhibit = await getExhibitById(id)
-      if (!exhibit) {
-        wx.showToast({ title: '未找到该展品', icon: 'none' })
-        return
-      }
-      // 若当前已在展品详情页（“继续扫码”场景），用 redirectTo 替换，避免逐件压栈超出页面栈上限
-      const pages = getCurrentPages()
-      const onExhibit = pages[pages.length - 1]?.route === 'pages/exhibit/exhibit'
-      const url = `/pages/exhibit/exhibit?id=${id}`
-      ;(onExhibit ? wx.redirectTo : wx.navigateTo)({ url })
-    },
-    fail: () => {
-      // 用户主动取消扫码，静默处理
-    },
-  })
+export async function scanToExhibit(): Promise<void> {
+  if (scanning) return
+  scanning = true
+  let loading = false
+  try {
+    let raw = ''
+    if (wx.getSystemInfoSync().platform === 'devtools') {
+      const result = await wx.showModal({ title: '模拟扫码', content: '', editable: true, placeholderText: '输入展品编号或二维码内容', confirmText: '查看展品' })
+      if (!result.confirm) return
+      raw = result.content || ''
+    } else {
+      // 默认类型包含 barCode、qrCode、wxCode；只指定 qrCode 会排除小程序码。
+      // 使用默认值也兼容尚未声明 wxCode 的旧版微信 API 类型定义。
+      const result = await wx.scanCode({})
+      raw = result.path || result.result || ''
+    }
+    const id = parseExhibitId(raw)
+    if (!id) { wx.showToast({ title: '请扫描展馆内的展品二维码', icon: 'none' }); return }
+    wx.showLoading({ title: '正在识别', mask: true })
+    loading = true
+    const exhibit = await getExhibitById(id, false)
+    wx.hideLoading()
+    loading = false
+    if (!exhibit) { wx.showToast({ title: '未找到该展品，请确认编号', icon: 'none' }); return }
+    const pages = getCurrentPages()
+    navigate('/pages/exhibit/exhibit?id=' + encodeURIComponent(id), pages[pages.length - 1]?.route === 'pages/exhibit/exhibit')
+  } catch (error) {
+    if (loading) { wx.hideLoading(); loading = false }
+    const message = (error as { errMsg?: string }).errMsg || ''
+    if (/cancel/i.test(message)) return
+    if (/auth deny|permission|authorize/i.test(message)) {
+      const result = await wx.showModal({ title: '需要相机权限', content: '请在设置中允许使用相机后重新扫码。', confirmText: '去设置' })
+      if (result.confirm) wx.openSetting({})
+    } else wx.showToast({ title: '识别失败，请检查网络后重试', icon: 'none' })
+  } finally {
+    if (loading) wx.hideLoading()
+    scanning = false
+  }
 }

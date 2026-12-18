@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "七大主题展区",
+  "backgroundColor": "#2a5a87",
+  "backgroundTextStyle": "light",
+  "enablePullDownRefresh": true,
+  "usingComponents": {}
+}

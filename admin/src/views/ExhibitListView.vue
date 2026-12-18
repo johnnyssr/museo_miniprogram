@@ -1,30 +1,31 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
-import QRCode from 'qrcode'
 import {
   fetchExhibits,
   deleteExhibit,
   deleteExhibitsBatch,
   toPreviewUrl,
   fetchExhibitQRCode,
+  assignThemeBatch,
 } from '../cloudbase'
 import type { Exhibit } from '../types/exhibit'
 import { exhibitImages } from '../types/exhibit'
-import { CATEGORIES } from '../constants/categories'
+import { THEMES, UNASSIGNED, themeName } from '../constants/themes'
 import { friendlyError } from '../utils/errors'
 import { collectQrCodes, exportQrZip, printQrSheet } from '../utils/qrExport'
 
 const router = useRouter()
+const route = useRoute()
 const loading = ref(false)
 const rows = ref<Array<Exhibit & { _thumb?: string }>>([])
 
 // 列表筛选 / 排序 / 分页（数据量小，全部在已加载的 rows 上做客户端处理）
 const keyword = ref('')
-const categoryFilter = ref('')
-const sortBy = ref<'exhibitId' | 'name' | 'category'>('exhibitId')
+const categoryFilter = ref(typeof route.query.theme === 'string' ? route.query.theme : '')
+const sortBy = ref<'exhibitId' | 'name' | 'themeId'>('exhibitId')
 const sortDir = ref<'asc' | 'desc'>('asc')
 const page = ref(1)
 const pageSize = ref(20)
@@ -35,13 +36,30 @@ const filtered = computed(() => {
   const dir = sortDir.value === 'asc' ? 1 : -1
   return rows.value
     .filter(e => !kw || e.name.toLowerCase().includes(kw) || e.exhibitId.toLowerCase().includes(kw))
-    .filter(e => !cat || (e.category || '') === cat)
+    .filter(e => !cat || (cat === UNASSIGNED ? !e.themeId : e.themeId === cat))
     .slice()
     .sort((a, b) => dir * String(a[sortBy.value] ?? '').localeCompare(String(b[sortBy.value] ?? ''), 'zh'))
 })
 
 // 筛选条件变化时回到第 1 页，避免停留在空白页
 watch([keyword, categoryFilter], () => { page.value = 1 })
+watch(() => route.query.theme, value => { categoryFilter.value = typeof value === 'string' ? value : '' })
+watch(() => filtered.value.length, count => { page.value = Math.min(page.value, Math.max(1, Math.ceil(count / pageSize.value))) })
+const themeCounts = computed(() => THEMES.map(t => ({ ...t, count: rows.value.filter(e => e.themeId === t.id).length })))
+const unassignedCount = computed(() => rows.value.filter(e => !e.themeId).length)
+const batchTheme = ref('')
+const assigning = ref(false)
+async function onAssignTheme() {
+  if (!batchTheme.value || !selected.value.length || assigning.value) return
+  assigning.value = true
+  try {
+    const result = await assignThemeBatch([...selected.value], batchTheme.value)
+    if (result.failed.length) ElMessage.error(`归类成功 ${result.ok.length} 件，失败 ${result.failed.length} 件：${friendlyError(result.failed[0].error)}`)
+    else ElMessage.success(`已将 ${result.ok.length} 件展品归入「${themeName(batchTheme.value)}」`)
+    await load()
+  } catch (err) { ElMessage.error(friendlyError(err, '归类失败')) }
+  finally { assigning.value = false }
+}
 
 // 列头排序切换：order 为 null 时恢复默认（按编号升序）
 function onSortChange({ prop, order }: { prop: string; order: string | null }) {
@@ -88,41 +106,41 @@ async function onBatchDelete() {
 }
 async function onBatchQr() {
   const action = await ElMessageBox.confirm(
-    `将为选中的 ${selected.value.length} 个展品生成二维码。选择输出方式：`,
-    '批量导出二维码',
+    `将为选中的 ${selected.value.length} 个展品生成小程序码。选择输出方式：`,
+    '批量导出小程序码',
     { distinguishCancelAndClose: true, confirmButtonText: '打包下载ZIP', cancelButtonText: '打印标签页' },
   ).then(() => 'zip').catch((a) => a === 'cancel' ? 'print' : 'abort')
   if (action === 'abort') return
 
-  const msg = ElMessage({ message: '正在生成二维码…', duration: 0 })
+  const msg = ElMessage({ message: '正在生成小程序码…', duration: 0 })
   try {
     const { ok, failed } = await collectQrCodes(selected.value)
-    if (!ok.length) { ElMessage.error('二维码生成全部失败'); return }
+    if (!ok.length) { ElMessage.error('小程序码生成全部失败'); return }
     if (action === 'zip') await exportQrZip(ok)
     else printQrSheet(ok)
     if (failed.length) ElMessage.warning(`${failed.length} 个生成失败，已跳过`)
   } catch (err) {
-    ElMessage.error(friendlyError(err, '二维码导出失败'))
+    ElMessage.error(friendlyError(err, '小程序码导出失败'))
   } finally {
     msg.close()
   }
 }
 
-// 二维码弹窗状态
+// 小程序码弹窗状态
 const qrVisible = ref(false)
-const qrMode = ref<'text' | 'mp'>('text') // text=普通二维码（现在即用）, mp=小程序码（发布后用）
 const qrLoading = ref(false)
 const qrDataUrl = ref('')
 const qrError = ref('')
 const qrTarget = ref<{ exhibitId: string; name: string } | null>(null)
 
 async function load() {
+  if (loading.value) return
   loading.value = true
   try {
     const list = await fetchExhibits()
     // 逐条把封面（图集第一张）的 cloud:// 换成可预览的临时 URL
     rows.value = await Promise.all(
-      list.map(async (e) => ({ ...e, _thumb: await toPreviewUrl(exhibitImages(e)[0] || '') })),
+      list.map(async (e) => ({ ...e, _thumb: await toPreviewUrl(exhibitImages(e)[0] || '').catch(() => '') })),
     )
   } catch (err) {
     ElMessage.error(friendlyError(err, '加载失败'))
@@ -132,11 +150,11 @@ async function load() {
 }
 
 function goNew() {
-  router.push('/exhibits/new')
+  router.push({ path: '/exhibits/new', query: { theme: categoryFilter.value === UNASSIGNED ? '' : categoryFilter.value } })
 }
 
 function goEdit(row: Exhibit) {
-  router.push(`/exhibits/${row.exhibitId}/edit`)
+  router.push(`/exhibits/${encodeURIComponent(row.exhibitId)}/edit`)
 }
 
 async function onDelete(row: Exhibit) {
@@ -158,38 +176,13 @@ async function onDelete(row: Exhibit) {
   }
 }
 
-// 打开二维码弹窗（默认普通二维码，当前阶段即可用）
+// 打开弹窗后直接生成正式版小程序码
 function openQR(row: Exhibit) {
   qrTarget.value = { exhibitId: row.exhibitId, name: row.name }
-  qrMode.value = 'text'
   qrDataUrl.value = ''
   qrError.value = ''
   qrVisible.value = true
-  renderQR()
-}
-
-// 切换模式 / 版本后重新生成
-function renderQR() {
-  if (qrMode.value === 'text') genTextQR()
-  else loadMpQR()
-}
-
-// 普通文本二维码：前端生成。编码为一句提示语并内嵌展品编号：
-//  - 微信「扫一扫」等通用扫码器：直接显示这句提示，引导用户改用小程序扫码
-//  - 小程序内「扫一扫」：从文本中解析出展品编号后跳转（见 miniprogram parseExhibitId）
-async function genTextQR() {
-  if (!qrTarget.value) return
-  qrLoading.value = true
-  qrError.value = ''
-  qrDataUrl.value = ''
-  try {
-    const text = `请使用小程序"北部湾海洋生态守护站讲解"进行扫码\n展品编号：${qrTarget.value.exhibitId}`
-    qrDataUrl.value = await QRCode.toDataURL(text, { width: 240, margin: 1 })
-  } catch (err) {
-    qrError.value = friendlyError(err, '生成二维码失败')
-  } finally {
-    qrLoading.value = false
-  }
+  loadMpQR()
 }
 
 // 小程序码：调云函数生成（需配 AppSecret；正式版需小程序已发布）
@@ -209,10 +202,9 @@ async function loadMpQR() {
 
 function downloadQR() {
   if (!qrDataUrl.value || !qrTarget.value) return
-  const prefix = qrMode.value === 'text' ? 'qrcode-text' : 'qrcode-mp'
   const a = document.createElement('a')
   a.href = qrDataUrl.value
-  a.download = `${prefix}-${qrTarget.value.exhibitId}.png`
+  a.download = `qrcode-mp-${qrTarget.value.exhibitId}.png`
   a.click()
 }
 
@@ -221,6 +213,14 @@ onMounted(load)
 
 <template>
   <div class="list-wrap">
+    <h2>按主题维护展品</h2>
+    <div class="theme-grid">
+      <button v-for="t in themeCounts" :key="t.id" :class="['theme-tile', { active: categoryFilter === t.id }]" @click="categoryFilter = categoryFilter === t.id ? '' : t.id">
+        <strong>{{ t.name }}</strong><span>{{ t.count }} 件展品</span>
+      </button>
+      <button :class="['theme-tile', { active: categoryFilter === UNASSIGNED }]" @click="categoryFilter = UNASSIGNED"><strong>待归类</strong><span>{{ unassignedCount }} 件展品</span></button>
+    </div>
+    <el-alert v-if="unassignedCount" class="migration-hint" type="info" :closable="false" :title="`有 ${unassignedCount} 件旧展品待归类，可筛选后勾选并批量设置主题。`" />
     <div class="toolbar">
       <el-button type="primary" @click="goNew">新增展品</el-button>
       <div class="toolbar-right">
@@ -230,15 +230,20 @@ onMounted(load)
 
     <div class="filter-bar">
       <el-input v-model="keyword" placeholder="搜索名称/编号" clearable style="width: 220px" />
-      <el-select v-model="categoryFilter" clearable placeholder="全部分类" style="width: 150px">
-        <el-option v-for="c in CATEGORIES" :key="c" :label="c" :value="c" />
+      <el-select v-model="categoryFilter" clearable placeholder="全部主题" style="width: 240px">
+        <el-option v-for="t in THEMES" :key="t.id" :label="t.name" :value="t.id" />
+        <el-option label="待归类" :value="UNASSIGNED" />
       </el-select>
     </div>
 
     <div v-if="selected.length" class="batch-bar">
       <span>已选 {{ selected.length }} 项</span>
-      <el-button type="danger" plain @click="onBatchDelete">批量删除</el-button>
-      <el-button type="primary" plain @click="onBatchQr">批量导出二维码</el-button>
+      <el-select v-model="batchTheme" placeholder="选择目标主题" style="width: 220px" :disabled="assigning">
+        <el-option v-for="t in THEMES" :key="t.id" :label="t.name" :value="t.id" />
+      </el-select>
+      <el-button type="primary" :disabled="!batchTheme" :loading="assigning" @click="onAssignTheme">批量归类</el-button>
+      <el-button type="danger" plain :disabled="assigning" @click="onBatchDelete">批量删除</el-button>
+      <el-button type="primary" plain @click="onBatchQr">批量导出小程序码</el-button>
     </div>
 
     <el-skeleton v-if="loading && !rows.length" :rows="6" animated class="list-skeleton" />
@@ -269,11 +274,13 @@ onMounted(load)
       <el-table-column prop="exhibitId" label="编号" width="140" sortable="custom" />
       <el-table-column prop="name" label="名称" min-width="160" sortable="custom" />
       <el-table-column prop="summary" label="简述" min-width="160" show-overflow-tooltip />
-      <el-table-column prop="category" label="分类" width="110" sortable="custom" />
+      <el-table-column prop="themeId" label="主题展区" min-width="180" sortable="custom">
+        <template #default="{ row }"><el-tag :type="row.themeId ? 'primary' : 'warning'">{{ themeName(row.themeId) }}</el-tag></template>
+      </el-table-column>
       <el-table-column label="操作" width="220" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="goEdit(row)">编辑</el-button>
-          <el-button link type="success" @click="openQR(row)">二维码</el-button>
+          <el-button link type="success" @click="openQR(row)">小程序码</el-button>
           <el-button link type="danger" @click="onDelete(row)">删除</el-button>
         </template>
       </el-table-column>
@@ -291,14 +298,9 @@ onMounted(load)
       @size-change="pageSize = $event; page = 1"
     />
 
-    <el-dialog v-model="qrVisible" title="展品二维码" width="360">
+    <el-dialog v-model="qrVisible" title="展品小程序码" width="360">
       <div v-if="qrTarget" class="qr-body">
         <p class="qr-meta">{{ qrTarget.name }}（{{ qrTarget.exhibitId }}）</p>
-
-        <el-radio-group v-model="qrMode" size="small" @change="renderQR">
-          <el-radio-button value="text">普通二维码</el-radio-button>
-          <el-radio-button value="mp">小程序码</el-radio-button>
-        </el-radio-group>
 
         <div class="qr-canvas" v-loading="qrLoading">
           <el-image v-if="qrDataUrl" :src="qrDataUrl" style="width: 240px; height: 240px" />
@@ -306,13 +308,6 @@ onMounted(load)
         </div>
 
         <el-alert
-          v-if="qrMode === 'text'"
-          type="info"
-          :closable="false"
-          title="普通二维码：小程序内「扫一扫」可直接跳转；用微信通用扫一扫会提示改用小程序扫码。未上线阶段即可用。"
-        />
-        <el-alert
-          v-else
           type="info"
           :closable="false"
           title="小程序码：微信原生扫一扫也能进。需小程序已发布正式版后，游客扫码才生效。"
@@ -327,6 +322,11 @@ onMounted(load)
 </template>
 
 <style scoped>
+.theme-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 16px 0; }
+.theme-tile { display: flex; flex-direction: column; gap: 10px; padding: 18px; text-align: left; border: 1px solid var(--el-border-color); border-radius: 12px; background: white; color: var(--ocean-text-strong); cursor: pointer; }
+.theme-tile.active { border-color: var(--ocean-primary); background: var(--ocean-primary-bg); }
+.theme-tile span { color: var(--ocean-text-muted); }
+.migration-hint { margin-bottom: 16px; }
 .list-wrap {
   max-width: 960px;
   margin: 0 auto;
@@ -344,6 +344,7 @@ onMounted(load)
 }
 .batch-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 10px 14px;

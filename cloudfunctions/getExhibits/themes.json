@@ -1,0 +1,59 @@
+[
+  {
+    "id": "dugong",
+    "name": "儒艮主题展",
+    "englishName": "Dugongs",
+    "subtitle": "海洋美人鱼",
+    "description": "探索儒艮的生理特征、北部湾浅海海草床栖息环境，以及广西合浦儒艮国家级自然保护区的生态守护历程。",
+    "image": "/assets/reference/dugong.png",
+    "cover": "/assets/reference/dugong-cover.jpg"
+  },
+  {
+    "id": "dolphin",
+    "name": "中华白海豚主题展",
+    "englishName": "Chinese White Dolphins",
+    "subtitle": "相遇北部湾的海上精灵",
+    "description": "认识中华白海豚，了解它们的生活习性、近岸栖息地与保护行动，感受北部湾珍稀鲸豚的生命之美。",
+    "image": "/assets/reference/dolphin.png"
+  },
+  {
+    "id": "cetacean",
+    "name": "鲸豚主题展",
+    "englishName": "Cetaceans",
+    "subtitle": "聆听海洋的声音",
+    "description": "走进鲸豚的世界，从形态、演化与声音交流，探索这些海洋哺乳动物适应海洋生活的奥秘。",
+    "image": "/assets/reference/cetacean.png"
+  },
+  {
+    "id": "ecosystem",
+    "name": "典型生态系统主题展",
+    "englishName": "Typical Marine Ecosystems",
+    "subtitle": "生命在这里交织",
+    "description": "探索海草床、红树林与珊瑚礁，认识典型海洋生态系统如何为海洋生物提供食物、庇护与繁衍的家园。",
+    "image": "/assets/reference/ecosystem.png"
+  },
+  {
+    "id": "turtle",
+    "name": "海龟主题展",
+    "englishName": "Sea Turtles",
+    "subtitle": "跨越海洋的生命旅程",
+    "description": "跟随海龟的生命旅程，了解它们的形态、迁徙与繁殖，以及守护产卵地和海洋环境的重要性。",
+    "image": "/assets/reference/turtle.png"
+  },
+  {
+    "id": "horseshoe-crab",
+    "name": "鲎主题展",
+    "englishName": "Horseshoe Crabs",
+    "subtitle": "探访古老的海洋生命",
+    "description": "认识古老而独特的鲎，探索它们的身体结构、潮间带生活与繁殖习性，了解滨海湿地保护的意义。",
+    "image": "/assets/reference/horseshoe-crab.png"
+  },
+  {
+    "id": "conservation",
+    "name": "海洋生态保护主题展",
+    "englishName": "Marine Conservation",
+    "subtitle": "一起守护蔚蓝家园",
+    "description": "了解海洋生态监测、栖息地修复与生物多样性保护，从身边的小事开始，共同守护我们的蔚蓝家园。",
+    "image": "/assets/reference/conservation.png"
+  }
+]

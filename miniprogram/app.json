@@ -2,12 +2,14 @@
   "pages": [
     "pages/index/index",
     "pages/exhibit/exhibit",
-    "pages/list/list"
+    "pages/list/list",
+    "pages/themes/themes"
   ],
   "window": {
     "navigationBarTextStyle": "white",
     "navigationBarTitleText": "北部湾海洋生态守护站讲解",
-    "navigationBarBackgroundColor": "#0e88ab"
+    "navigationBarBackgroundColor": "#007bb9",
+    "backgroundColor": "#f7f9ff"
   },
   "style": "v2",
   "componentFramework": "glass-easel",

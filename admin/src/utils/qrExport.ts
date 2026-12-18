@@ -6,7 +6,7 @@ import type { Exhibit } from '../types/exhibit'
 
 export interface QrItem { exhibit: Exhibit; dataUrl: string }
 
-/** 逐个获取展品二维码（复用云函数），返回成功项与失败项 */
+/** 逐个获取展品小程序码（复用云函数），返回成功项与失败项 */
 export async function collectQrCodes(
   items: Exhibit[],
   onProgress?: (d: number, t: number) => void,
@@ -38,7 +38,7 @@ export function printQrSheet(items: QrItem[]): void {
       <div class="id">${it.exhibit.exhibitId}</div>
       <div class="name">${it.exhibit.name}</div>
     </div>`).join('')
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>二维码标签</title>
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>小程序码标签</title>
     <style>
       body { font-family: sans-serif; }
       .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; padding: 16px; }
